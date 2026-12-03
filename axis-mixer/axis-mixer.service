@@ -1,0 +1,18 @@
+[Unit]
+Description=AXIS 4K Vision Mixer (multicam switcher for BELABOX)
+After=network-online.target sound.target tailscaled.service
+Wants=network-online.target
+# never give up restarting
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/axis-mixer/axis_mixer.py -c /etc/axis-mixer.json
+WorkingDirectory=/opt/axis-mixer
+Restart=always
+RestartSec=2
+# the mixer is in the video path: ahead of background jobs for the CPU
+Nice=-5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AXIS">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>AXIS Mixer</title>
+<style>
+  :root {
+    --bg: #000; --panel: #141414; --panel2: #1e1e1e; --line: #2c2c2c;
+    --text: #f2f2f2; --dim: #9a9a9a; --live: #ff2d2d; --ok: #2fd36b;
+    --warn: #ffb020; --bad: #ff4d4d; --accent: #3b8bff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right))
+         calc(24px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+         -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+  button, select { font: inherit; color: inherit; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg);
+    display: flex; align-items: center; gap: 10px; padding: 10px 0 8px; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .08em; font-weight: 800; }
+  #link { margin-left: auto; display: flex; align-items: center; gap: 6px;
+    font-size: 14px; font-weight: 600; padding: 6px 10px; border-radius: 999px; background: var(--panel2); }
+  #link i { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); display: inline-block; }
+  #link.ok i { background: var(--ok); } #link.wait i { background: var(--warn); } #link.down i { background: var(--bad); }
+  #lockBtn { background: var(--panel2); border: 0; border-radius: 999px; padding: 6px 12px; font-size: 14px; font-weight: 600; }
+  #lockBtn.on { background: var(--warn); color: #000; }
+
+  .onair { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+    background: var(--panel); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+    border-left: 6px solid var(--live); }
+  .onair .tag { color: var(--live); font-weight: 800; letter-spacing: .1em; font-size: 14px; }
+  .onair .cam { font-size: 24px; font-weight: 800; }
+  .onair .out { margin-left: auto; color: var(--dim); font-size: 14px; text-align: right; }
+  #program { width: 100%; aspect-ratio: 16/9; max-height: 28vh; background: #0a0a0a; border-radius: 12px; display: block;
+    object-fit: contain; margin-bottom: 10px; border: 2px solid var(--live); }
+  .hidden { display: none !important; }
+
+  .cams { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 700px) { .cams { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--panel); border-radius: 16px; padding: 10px; border: 3px solid transparent; }
+  .card.live { border-color: var(--live); }
+  .card.live .btns { display: none; }
+  .card.live .body { grid-template-columns: 1fr; }
+  .card.next { border-color: var(--accent); }
+  .card .top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .card .name { font-size: 20px; font-weight: 800; }
+  .card .num { background: var(--panel2); border-radius: 8px; padding: 2px 8px; font-weight: 800; }
+  .card .badge { margin-left: auto; font-size: 13px; font-weight: 800; letter-spacing: .08em;
+    padding: 4px 8px; border-radius: 6px; background: var(--panel2); color: var(--dim); }
+  .card.live .badge { background: var(--live); color: #fff; }
+  .card .body { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
+  .card .left { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+  .card .thumb { width: 100%; aspect-ratio: 16/9; background: #0a0a0a; border-radius: 10px; display: block;
+    object-fit: contain; }
+  .card .info { display: flex; gap: 4px 8px; flex-wrap: wrap; font-size: 14px; color: var(--dim); }
+  .card .info b { color: var(--text); font-weight: 600; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); margin-right: 4px; }
+  .dot.on { background: var(--ok); }
+  .err { color: var(--warn); font-size: 14px; }
+  .btns { display: grid; grid-template-rows: 1.3fr 1fr; gap: 8px; }
+  .btn { border: 0; border-radius: 14px; min-height: 60px; font-size: 24px; font-weight: 800;
+    letter-spacing: .06em; touch-action: manipulation; position: relative; }
+  .btn.fade { background: var(--accent); color: #fff; }
+  .btn.cut { background: #e8e8e8; color: #000; }
+  .btn:active { transform: scale(.97); filter: brightness(1.2); }
+  .btn[disabled] { opacity: .3; }
+  .btn.sending::after { content: ""; position: absolute; inset: 0; border-radius: 14px;
+    border: 4px solid #fff; animation: pulse .8s infinite; }
+  @keyframes pulse { 50% { opacity: .2; } }
+  body.locked .btn, body.locked .chip, body.locked select, body.locked .switch { pointer-events: none; opacity: .35; }
+
+  section.panel { background: var(--panel); border-radius: 16px; padding: 12px 14px; margin-top: 12px; }
+  section.panel h2 { font-size: 13px; letter-spacing: .12em; color: var(--dim); margin: 0 0 10px; font-weight: 700; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { flex: 1 1 0; min-width: 56px; min-height: 52px; border: 0; border-radius: 12px; background: var(--panel2);
+    font-size: 18px; font-weight: 700; }
+  .chip.sel { background: var(--accent); color: #fff; }
+  .chip.mute.on { background: var(--live); color: #fff; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0;
+    border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .row span { color: var(--dim); }
+  .row b { font-weight: 700; text-align: right; }
+  .good { color: var(--ok); } .warnc { color: var(--warn); } .badc { color: var(--bad); }
+  .switch { min-width: 92px; min-height: 48px; border: 0; border-radius: 999px; background: var(--panel2);
+    font-weight: 800; font-size: 16px; }
+  .switch.on { background: var(--ok); color: #000; }
+  select { background: var(--panel2); border: 0; border-radius: 10px; padding: 10px; min-height: 44px; max-width: 60%; }
+  #toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #fff; color: #000; padding: 10px 16px; border-radius: 999px; font-weight: 700; font-size: 15px;
+    opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; max-width: 92vw; text-align: center; }
+  #toast.show { opacity: 1; } #toast.bad { background: var(--bad); color: #fff; }
+  #banner { background: var(--warn); color: #000; border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; font-weight: 700; }
+  .note { color: var(--dim); font-size: 13px; margin-top: 8px; }
+  .note.warnc { color: var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>AXIS</h1>
+  <button id="lockBtn" type="button" title="Lock the buttons while walking">Lock</button>
+  <div id="link" class="wait"><i></i><span>Connecting…</span></div>
+</header>
+
+<div id="banner" class="hidden"></div>
+
+<div class="onair">
+  <span class="tag">ON AIR</span>
+  <span class="cam" id="onairName">–</span>
+  <span class="out" id="outLine">–</span>
+</div>
+<img id="program" class="hidden" alt="">
+
+<div class="cams" id="cams"></div>
+
+<section class="panel" id="soundPanel">
+  <h2>SOUND</h2>
+  <div class="chips" id="audioChips"></div>
+  <div class="chips" style="margin-top:8px"><button class="chip mute" id="muteBtn" type="button">Mute</button></div>
+  <div class="note" id="soundNote">Only this one sound is used; the other cameras' audio is off.</div>
+</section>
+
+<section class="panel">
+  <h2>CROSSFADE LENGTH</h2>
+  <div class="chips" id="durations"></div>
+</section>
+
+<section class="panel">
+  <h2>4K OUTPUT</h2>
+  <div class="row"><span>Encoder (BELABOX)</span><b id="hEnc">–</b></div>
+  <div class="row"><span>Programme</span><b id="hFps">–</b></div>
+  <div class="row"><span>Smoothness</span><b id="hSmooth">–</b></div>
+  <div class="row"><span>Sending (all links)</span><b id="hSend">–</b></div>
+  <div class="row"><span>Auto-protect</span><b id="hGuard">–</b></div>
+</section>
+
+<section class="panel">
+  <h2>BOX</h2>
+  <div class="row"><span>Processor</span><b id="hCpu">–</b></div>
+  <div class="row"><span>Temperature</span><b id="hTemp">–</b></div>
+  <div class="row"><span>Memory</span><b id="hMem">–</b></div>
+  <div class="row"><span>Tailscale</span><b id="hTs">–</b></div>
+  <div class="row"><span>Remote link</span><b id="hLink">–</b></div>
+  <div class="row"><span>Mixer running</span><b id="hUp">–</b></div>
+</section>
+
+<section class="panel">
+  <h2>PREVIEWS &amp; SCREEN</h2>
+  <div class="row"><span>Camera previews</span><button class="switch" id="pvBtn" type="button">–</button></div>
+  <div class="row"><span>Keep screen on</span><button class="switch" id="wakeBtn" type="button">Off</button></div>
+  <div class="note" id="pvNote">Previews are small separate pictures, not part of the 4K stream, and they stop by themselves when no phone is watching. Over mobile data they use a little upload (about 0.2&ndash;0.4 Mbps): switch them off when signal is weak.</div>
+</section>
+
+<section class="panel">
+  <h2>SETTINGS</h2>
+  <div id="modeRows"></div>
+  <div class="row"><span>Output</span><select id="outSel"></select></div>
+  <div class="note">Changing the output restarts the mixer; then press Stop and Start in BELABOX.</div>
+</section>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const DURATIONS = [300, 500, 800, 1000, 1500, 2000];
+  const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const CMD_TIMEOUT_MS = 10000;     // a tap is only worth doing for 10 s
+  let ws = null, wsOpen = false, st = null, remote = false;
+  let lastMsgAt = 0, rtt = null, clockOffset = 0, backoff = 500, reconnectTimer = null;
+  const pending = new Map();        // id -> {msg, btn, t0}
+  let seq = 0;
+  const sessionId = Math.random().toString(36).slice(2, 10);
+
+  // ------------------------------------------------------------ helpers
+  const setText = (el, txt) => { if (el.textContent !== txt) el.textContent = txt; };
+  const setCls = (el, cls, on) => el.classList.toggle(cls, !!on);
+  function toast(msg, bad) {
+    const t = $('toast'); t.textContent = msg; setCls(t, 'bad', bad); t.classList.add('show');
+    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), bad ? 3500 : 1400);
+  }
+  function fmtDur(s) {
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h ? `${h} h ${m} min` : `${m} min`;
+  }
+
+  // ------------------------------------------------------------ link
+  function wsUrl() {
+    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+  }
+  function connect() {
+    clearTimeout(reconnectTimer);
+    if (ws) { try { ws.onclose = ws.onmessage = ws.onerror = null; ws.close(); } catch (e) {} }
+    wsOpen = false; showLink();
+    let sock;
+    try { sock = new WebSocket(wsUrl()); } catch (e) { scheduleReconnect(); return; }
+    ws = sock;
+    const openTimer = setTimeout(() => { if (!wsOpen && ws === sock) { sock.close(); } }, 6000);
+    sock.onopen = () => {
+      clearTimeout(openTimer); wsOpen = true; backoff = 500; lastMsgAt = Date.now();
+      ping(); flush(); showLink();
+    };
+    sock.onmessage = (ev) => {
+      lastMsgAt = Date.now();
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.t === 'hello') { remote = !!m.remote; render(m.state); }
+      else if (m.t === 'state') render(m.state);
+      else if (m.t === 'ack') onAck(m);
+      else if (m.t === 'pong') {
+        const now = Date.now(); rtt = now - m.ts;
+        if (m.now) clockOffset = m.now - (m.ts + rtt / 2);
+        showLink();
+      }
+    };
+    sock.onclose = () => { clearTimeout(openTimer); if (ws === sock) { wsOpen = false; showLink(); scheduleReconnect(); } };
+    sock.onerror = () => {};
+  }
+  function scheduleReconnect() {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(connect, backoff);
+    backoff = Math.min(backoff * 2, 4000);
+  }
+  function ping() { if (wsOpen) { try { ws.send(JSON.stringify({ t: 'ping', ts: Date.now() })); } catch (e) {} } }
+  setInterval(() => {
+    if (document.hidden) return;
+    if (wsOpen && Date.now() - lastMsgAt > 7000) { try { ws.close(); } catch (e) {} wsOpen = false; showLink(); scheduleReconnect(); return; }
+    ping(); showLink(); expire();
+  }, 2500);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { if (!wsOpen || Date.now() - lastMsgAt > 4000) connect(); kickPreviews(); }
+  });
+  window.addEventListener('online', () => connect());
+  window.addEventListener('pageshow', (e) => { if (e.persisted) connect(); });
+
+  function showLink() {
+    const el = $('link'), stale = Date.now() - lastMsgAt > 5000;
+    let cls, txt;
+    if (wsOpen && !stale) { cls = 'ok'; txt = rtt != null ? `Linked · ${rtt} ms` : 'Linked'; }
+    else if (lastMsgAt && Date.now() - lastMsgAt < 30000) { cls = 'wait'; txt = 'Reconnecting…'; }
+    else { cls = lastMsgAt ? 'down' : 'wait'; txt = lastMsgAt ? 'No link · stream unaffected' : 'Connecting…'; }
+    el.className = cls; setText(el.querySelector('span'), txt);
+    setText($('hLink'), wsOpen ? `${rtt != null ? rtt + ' ms' : 'up'}${remote ? ' · via Tailscale' : ''}` : 'reconnecting');
+  }
+
+  // ------------------------------------------------------------ commands
+  function send(cmd, args, btn) {
+    const id = `${sessionId}-${++seq}`;
+    const msg = { t: 'cmd', id, cmd, args: args || {} };
+    if (clockOffset || rtt != null) msg.deadline = Math.round(Date.now() + clockOffset + CMD_TIMEOUT_MS);
+    pending.set(id, { msg, btn, t0: Date.now(), http: false });
+    if (btn) btn.classList.add('sending');
+    flush();
+  }
+  function flush() {
+    for (const [id, p] of pending) {
+      if (wsOpen) { try { ws.send(JSON.stringify(p.msg)); p.sentAt = Date.now(); } catch (e) {} }
+      else if (!p.http && Date.now() - p.t0 > 1200) httpSend(id, p);
+    }
+  }
+  // Fallback for networks that block WebSockets: same command id, so the
+  // box never runs it twice.
+  function httpSend(id, p) {
+    p.http = true;
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 5000);
+    fetch('/api/cmd', { method: 'POST', body: JSON.stringify(p.msg), signal: ctl.signal,
+                        headers: { 'Content-Type': 'application/json' }, cache: 'no-store' })
+      .then((r) => r.json()).then(onAck).catch(() => { p.http = false; })
+      .finally(() => clearTimeout(tm));
+  }
+  function onAck(m) {
+    const p = pending.get(m.id); if (!p) return;
+    pending.delete(m.id);
+    if (p.btn) p.btn.classList.remove('sending');
+    if (!m.ok) toast(m.error || 'Not done', true);
+    else if (p.msg.cmd === 'fade' || p.msg.cmd === 'cut') toast(`${p.msg.cmd === 'cut' ? 'Cut' : 'Fade'} ✓ ${Date.now() - p.t0} ms`);
+  }
+  function expire() {
+    for (const [id, p] of pending) {
+      if (!p.http && !wsOpen && Date.now() - p.t0 > 1200) httpSend(id, p);
+      if (Date.now() - p.t0 > CMD_TIMEOUT_MS) {
+        pending.delete(id);
+        if (p.btn) p.btn.classList.remove('sending');
+        toast('No connection - not switched. Tap again.', true);
+      }
+    }
+  }
+  setInterval(expire, 500);
+
+  // ------------------------------------------------------------ rendering
+  const cards = new Map();
+  function makeCard(c) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `
+      <div class="top"><span class="num"></span><span class="name"></span><span class="badge"></span></div>
+      <div class="body">
+        <div class="left">
+          <img class="thumb hidden" alt="" src="${BLANK}">
+          <div class="info"><span class="st"><i class="dot"></i><b class="stt"></b></span><span class="res"></span><span class="fps"></span></div>
+          <div class="err hidden"></div>
+        </div>
+        <div class="btns"><button class="btn fade" type="button">FADE</button><button class="btn cut" type="button">CUT</button></div>
+      </div>`;
+    const q = (s) => el.querySelector(s);
+    const o = { el, num: q('.num'), name: q('.name'), badge: q('.badge'), thumb: q('.thumb'), dot: q('.dot'),
+                stt: q('.stt'), res: q('.res'), fps: q('.fps'), err: q('.err'), fade: q('.fade'), cut: q('.cut'), index: c.index };
+    o.fade.addEventListener('click', () => send('fade', { cam: o.index, duration_ms: st && st.duration_ms }, o.fade));
+    o.cut.addEventListener('click', () => send('cut', { cam: o.index }, o.cut));
+    $('cams').appendChild(el);
+    return o;
+  }
+  function inputText(c) {
+    if (c.width && c.height) {
+      const p = c.height >= 2160 ? '4K' : c.height >= 1440 ? '1440p' : c.height >= 1080 ? '1080p' : `${c.height}p`;
+      return `${p} ${c.width}×${c.height}`;
+    }
+    return c.mode_label || '';
+  }
+  function render(s) {
+    if (!s) return;
+    st = s;
+    const sys = s.system || {};
+    // cameras
+    const seen = new Set();
+    s.cameras.forEach((c, i) => {
+      seen.add(c.index);
+      const o = cards.get(c.index) || (cards.set(c.index, makeCard(c)), cards.get(c.index));
+      const live = c.index === s.active;
+      setCls(o.el, 'live', live);
+      setText(o.num, String(i + 1)); setText(o.name, c.name);
+      setText(o.badge, live ? (s.fading ? 'FADING' : 'LIVE') : c.online ? 'READY' : 'NO SIGNAL');
+      setCls(o.dot, 'on', c.online);
+      setText(o.stt, c.online ? 'Connected' : 'Waiting');
+      setText(o.res, inputText(c));
+      setText(o.fps, c.fps != null ? `${c.fps.toFixed(c.fps % 1 ? 1 : 0)} fps` : '');
+      const err = !c.online && c.error ? c.error : '';
+      setText(o.err, err); setCls(o.err, 'hidden', !err);
+      o.fade.disabled = live && !s.fading; o.cut.disabled = live && !s.fading;
+      setCls(o.thumb, 'hidden', !s.previews || live);
+      o.thumb.dataset.src = `preview/${i + 1}.jpg`;
+    });
+    for (const [k, o] of cards) if (!seen.has(k)) { o.el.remove(); cards.delete(k); }
+    const act = s.cameras.find((c) => c.index === s.active);
+    setText($('onairName'), act ? act.name : '–');
+    const fps = sys.out_fps;
+    setText($('outLine'), `${(s.output_choices || {})[s.output_key] || s.output}` + (fps != null ? ` · ${fps.toFixed(1)} fps` : ''));
+    setCls($('program'), 'hidden', !s.previews);
+
+    // durations
+    const dWrap = $('durations');
+    if (!dWrap.children.length) {
+      for (const ms of DURATIONS) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
+        b.textContent = `${ms / 1000}s`; b.dataset.ms = ms;
+        b.addEventListener('click', () => send('duration', { ms }, b));
+        dWrap.appendChild(b);
+      }
+    }
+    for (const b of dWrap.children) setCls(b, 'sel', +b.dataset.ms === s.duration_ms);
+
+    // output health
+    const enc = s.encoder_connected ? ['Streaming ✓', 'good'] : sys.belacoder ? ['Starting…', 'warnc'] : ['Not streaming', 'warnc'];
+    setHealth('hEnc', enc[0], enc[1]);
+    setHealth('hFps', fps == null ? '–' : `${s.output} · ${fps.toFixed(1)} fps`,
+      fps == null ? '' : fps >= (parseFloat((s.output_key || '@30').split('@')[1]) * 0.97) ? 'good' : 'badc');
+    const prob = (sys.stutters || 0) + (sys.stalls || 0);
+    setHealth('hSmooth', prob ? `${prob} hiccup${prob > 1 ? 's' : ''} · last ${sys.last_problem}` : 'Perfect, no dropped frames', prob ? 'warnc' : 'good');
+    setHealth('hSend', sys.send_mbps != null ? `${sys.send_mbps.toFixed(1)} Mbps` : '–', '');
+    const g = sys.guardian;
+    setHealth('hGuard', !g || !g.running ? 'not running' : g.cap_kbps ? `capped ${(g.cap_kbps / 1000).toFixed(1)} Mbps` : 'On', g && g.cap_kbps ? 'warnc' : '');
+
+    // box
+    setHealth('hCpu', sys.cpu != null ? `${sys.cpu}%` + (sys.slowed ? ' · slowed by heat' : '') : '–',
+      sys.cpu == null ? '' : sys.slowed || sys.cpu > 90 ? 'badc' : sys.cpu > 75 ? 'warnc' : 'good');
+    setHealth('hTemp', sys.temp != null ? `${Math.round(sys.temp)} °C` : '–',
+      sys.temp == null ? '' : sys.temp >= 85 ? 'badc' : sys.temp >= 70 ? 'warnc' : 'good');
+    setHealth('hMem', sys.mem != null ? `${sys.mem}%` : '–', sys.mem > 90 ? 'badc' : '');
+    const ts = sys.tailscale || {};
+    setHealth('hTs', ts.online ? (ts.name || ts.ip) : ts.installed ? (ts.state || 'not connected') : 'not installed', ts.online ? 'good' : 'warnc');
+    setText($('hUp'), sys.uptime_s != null ? fmtDur(sys.uptime_s) : '–');
+
+    // banner for real problems
+    let banner = '';
+    if (s.output_pending) banner = 'Output changed: press Stop then Start in BELABOX to stream the new size.';
+    else if (sys.slowed || sys.temp >= 85) banner = 'The box is hot and slowing down: give it air or shade.';
+    setText($('banner'), banner); setCls($('banner'), 'hidden', !banner);
+
+    // sound
+    const ac = $('audioChips'), choices = s.audio_choices || {};
+    if (ac.dataset.keys !== Object.keys(choices).join()) {
+      ac.dataset.keys = Object.keys(choices).join(); ac.innerHTML = '';
+      for (const k in choices) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.dataset.k = k;
+        b.textContent = choices[k];
+        b.addEventListener('click', () => send('audio', { source: k }, b));
+        ac.appendChild(b);
+      }
+    }
+    for (const b of ac.children) setCls(b, 'sel', b.dataset.k === s.audio_source);
+    const feed = s.audio_feed;
+    setText($('soundNote'), !Object.keys(choices).length ? 'Each camera\'s own sound follows the picture.'
+      : feed && !feed.online ? (s.audio_source === 'usb' ? 'No USB audio yet: plug in the Pocket 3 (webcam mode) or a USB mic. It is picked up by itself.' : `${feed.name}: no sound yet (${feed.error || 'waiting'})`)
+      : 'Only this one sound is used; the other cameras\' audio is off.');
+    setCls($('soundNote'), 'warnc', feed && !feed.online);
+    const mb = $('muteBtn'); setCls(mb, 'on', s.muted); setText(mb, s.muted ? 'MUTED - tap to unmute' : 'Mute');
+
+    // previews switch
+    const pv = $('pvBtn');
+    setText(pv, s.previews ? 'On' : 'Off'); setCls(pv, 'on', s.previews);
+    pv.disabled = !s.previews_built;
+
+    // settings
+    renderSettings(s);
+    kickPreviews();
+  }
+  function setHealth(id, txt, cls) {
+    const el = $(id); setText(el, txt);
+    el.className = cls || '';
+  }
+
+  let settingsKey = '';
+  function renderSettings(s) {
+    const key = JSON.stringify([s.cameras.map((c) => [c.index, c.name, c.modes, c.mode]), s.audio_choices, s.audio_source, s.output_key, s.output_choices]);
+    if (key === settingsKey) return;
+    if (document.activeElement && document.activeElement.tagName === 'SELECT') return;   // don't redraw under a finger
+    settingsKey = key;
+    const rows = $('modeRows'); rows.innerHTML = '';
+    s.cameras.forEach((c, i) => {
+      if (!c.modes || !c.modes.length) return;
+      const row = document.createElement('div'); row.className = 'row';
+      const label = document.createElement('span'); label.textContent = `${i + 1} ${c.name} quality`;
+      const sel = document.createElement('select');
+      sel.add(new Option('Best (auto)', 'auto'));
+      for (const m of c.modes) sel.add(new Option(m.label, m.id));
+      sel.value = c.mode || 'auto';
+      sel.addEventListener('change', () => send('mode', { cam: c.index, mode: sel.value }));
+      row.append(label, sel); rows.appendChild(row);
+    });
+    const o = $('outSel'); o.innerHTML = '';
+    for (const k in s.output_choices || {}) o.add(new Option(s.output_choices[k], k));
+    if (!(s.output_key in (s.output_choices || {}))) o.add(new Option(s.output, s.output_key));
+    o.value = s.output_key;
+  }
+  $('muteBtn').addEventListener('click', () => st && send('mute', { on: !st.muted }, $('muteBtn')));
+  $('outSel').addEventListener('change', (e) => {
+    if (confirm('Change the output? The picture stops for a few seconds and you must press Stop and Start in BELABOX.')) send('output', { output: e.target.value });
+    else { settingsKey = ''; renderSettings(st); }
+  });
+  $('pvBtn').addEventListener('click', () => st && send('previews', { on: !st.previews }, $('pvBtn')));
+
+  // ------------------------------------------------------------ previews
+  // One picture at a time per tile, the next only after the last arrived:
+  // a slow connection gets fewer pictures, never a growing backlog.
+  const loaders = new WeakMap();
+  function loadInto(img, src, every) {
+    if (loaders.get(img)) return;
+    loaders.set(img, true);
+    const next = () => setTimeout(() => { loaders.delete(img); kickPreviews(); }, every);
+    if (document.hidden || !st || !st.previews || img.classList.contains('hidden')) { loaders.delete(img); return; }
+    const pic = new Image();
+    const tm = setTimeout(() => { pic.src = ''; next(); }, 6000);
+    pic.onload = () => { clearTimeout(tm); img.src = pic.src; next(); };
+    pic.onerror = () => { clearTimeout(tm); next(); };
+    pic.src = `${src}?t=${Date.now()}`;
+  }
+  function kickPreviews() {
+    if (!st || !st.previews || document.hidden) return;
+    loadInto($('program'), 'preview/program.jpg', remote ? 900 : 250);
+    for (const o of cards.values()) if (!o.thumb.classList.contains('hidden')) loadInto(o.thumb, o.thumb.dataset.src, remote ? 2500 : 900);
+  }
+
+  // ------------------------------------------------------------ lock + screen
+  $('lockBtn').addEventListener('click', () => {
+    const on = !document.body.classList.contains('locked');
+    document.body.classList.toggle('locked', on);
+    $('lockBtn').classList.toggle('on', on); $('lockBtn').textContent = on ? 'Locked' : 'Lock';
+  });
+  let wake = null, wantWake = false;
+  async function setWake(on) {
+    wantWake = on;
+    try {
+      if (on && 'wakeLock' in navigator) { wake = await navigator.wakeLock.request('screen'); }
+      else if (!on && wake) { await wake.release(); wake = null; }
+    } catch (e) { if (on) toast('This browser can’t keep the screen on', true); }
+    const b = $('wakeBtn'); b.textContent = wantWake ? 'On' : 'Off'; b.classList.toggle('on', wantWake);
+  }
+  $('wakeBtn').addEventListener('click', () => setWake(!wantWake));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && wantWake) setWake(true); });
+
+  // keyboard: 1-9 fade, shift+1-9 cut (handy on a laptop)
+  document.addEventListener('keydown', (e) => {
+    const n = parseInt(e.key, 10) || (/^Digit\d$/.test(e.code) ? parseInt(e.code.slice(5), 10) : 0);
+    if (!st || !n || n > st.cameras.length || document.body.classList.contains('locked')) return;
+    send(e.shiftKey ? 'cut' : 'fade', { cam: st.cameras[n - 1].index });
+  });
+
+  $('program').src = BLANK;
+  connect();
+})();
+</script>
+</body>
+</html>
